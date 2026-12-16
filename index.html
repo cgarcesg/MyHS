@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101b2d">
+  <title>MyHS · Mis estadísticas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="login-screen" class="login-screen">
+    <section class="login-brand" aria-label="Presentación de MyHS">
+      <div class="brand-mark">M</div>
+      <div>
+        <h1>MyHS</h1>
+        <p>My Handball Statistics</p>
+      </div>
+    </section>
+
+    <section class="login-card" aria-labelledby="login-title">
+      <div class="login-heading">
+        <span class="eyebrow">BIENVENIDO</span>
+        <h2 id="login-title">Accede a tu rendimiento</h2>
+        <p>Guarda tus partidos y sigue tu evolución.</p>
+      </div>
+      <form id="login-form">
+        <label for="email">Correo electrónico</label>
+        <input id="email" type="email" value="jugador@myhs.es" autocomplete="email" required>
+
+        <label for="password">Contraseña</label>
+        <div class="password-wrap">
+          <input id="password" type="password" value="balonmano" autocomplete="current-password" required>
+          <button id="toggle-password" type="button" aria-label="Mostrar contraseña">Ver</button>
+        </div>
+
+        <button class="primary-button" type="submit">Entrar</button>
+      </form>
+    </section>
+  </main>
+
+  <div id="app" class="app hidden">
+    <aside class="sidebar">
+      <button class="brand-button" type="button" data-view="dashboard" aria-label="Ir al inicio">
+        <span class="brand-mark small">M</span>
+        <span>MyHS</span>
+      </button>
+      <nav aria-label="Navegación principal">
+        <button class="nav-item active" type="button" data-view="dashboard">
+          <span class="nav-icon">⌂</span><span>Resumen</span>
+        </button>
+        <button class="nav-item" type="button" data-view="matches">
+          <span class="nav-icon">▦</span><span>Mis partidos</span>
+        </button>
+        <button class="nav-item" type="button" data-view="new-match">
+          <span class="nav-icon">＋</span><span>Nuevo partido</span>
+        </button>
+      </nav>
+      <button id="logout-button" class="logout-button" type="button">
+        <span>↪</span><span>Cerrar sesión</span>
+      </button>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <button id="menu-button" class="menu-button" type="button" aria-label="Abrir menú">☰</button>
+        <div>
+          <span id="view-kicker" class="eyebrow">MI TEMPORADA</span>
+          <h2 id="view-title">Resumen</h2>
+        </div>
+        <div class="profile">
+          <div class="avatar">JG</div>
+          <div>
+            <strong>Jugador</strong>
+            <small>MyHS</small>
+          </div>
+        </div>
+      </header>
+
+      <section id="dashboard-view" class="view">
+        <div class="metrics-grid">
+          <article class="metric-card coral">
+            <span>PARTIDOS</span>
+            <strong id="total-matches">0</strong>
+            <small>registrados</small>
+          </article>
+          <article class="metric-card">
+            <span>GOLES</span>
+            <strong id="total-goals">0</strong>
+            <small id="goals-average">0 por partido</small>
+          </article>
+          <article class="metric-card">
+            <span>ASISTENCIAS</span>
+            <strong id="total-assists">0</strong>
+            <small id="assists-average">0 por partido</small>
+          </article>
+          <article class="metric-card">
+            <span>EFECTIVIDAD</span>
+            <strong id="accuracy">—</strong>
+            <small>en lanzamiento</small>
+          </article>
+        </div>
+
+        <div class="dashboard-charts">
+          <article class="panel chart-panel">
+            <div class="panel-heading">
+              <div>
+                <span class="eyebrow">EVOLUCIÓN</span>
+                <h3>Goles por partido</h3>
+              </div>
+            </div>
+            <div id="goals-chart" class="chart"></div>
+          </article>
+
+          <article class="panel chart-panel">
+            <div class="panel-heading">
+              <div><span class="eyebrow">TIEMPO EN PISTA</span><h3>Minutos jugados</h3></div>
+            </div>
+            <div id="minutes-chart" class="chart"></div>
+          </article>
+
+          <article class="panel chart-panel">
+            <div class="panel-heading">
+              <div><span class="eyebrow">LANZAMIENTO</span><h3>Efectividad por partido</h3></div>
+            </div>
+            <div id="shooting-chart" class="chart"></div>
+          </article>
+
+          <article class="panel chart-panel">
+            <div class="panel-heading">
+              <div><span class="eyebrow">CREACIÓN</span><h3>Asistencias</h3></div>
+            </div>
+            <div id="assists-chart" class="chart"></div>
+          </article>
+
+          <article class="panel chart-panel">
+            <div class="panel-heading">
+              <div><span class="eyebrow">7 METROS</span><h3>Efectividad de penaltis</h3></div>
+            </div>
+            <div id="penalties-chart" class="chart"></div>
+          </article>
+
+          <article class="panel chart-panel">
+            <div class="panel-heading">
+              <div><span class="eyebrow">DEFENSA</span><h3>Robos por partido</h3></div>
+            </div>
+            <div id="steals-chart" class="chart"></div>
+          </article>
+        </div>
+
+        <div class="dashboard-grid">
+          <article class="panel recent-panel">
+            <div class="panel-heading">
+              <div>
+                <span class="eyebrow">ÚLTIMOS</span>
+                <h3>Partidos recientes</h3>
+              </div>
+              <button class="text-button" type="button" data-view="matches">Ver todos</button>
+            </div>
+            <div id="recent-matches"></div>
+          </article>
+        </div>
+      </section>
+
+      <section id="new-match-view" class="view hidden">
+        <form id="match-form" class="match-form">
+          <div class="form-section">
+            <div class="section-heading">
+              <span class="section-number">01</span>
+              <div>
+                <h3>Datos del partido</h3>
+                <p>Información básica del encuentro.</p>
+              </div>
+            </div>
+            <div class="form-grid">
+              <label>
+                Equipo local
+                <input id="local-team" name="localTeam" type="text" placeholder="Ej. BM Madrid" required>
+              </label>
+              <label>
+                Equipo visitante
+                <input id="visitor-team" name="visitorTeam" type="text" placeholder="Ej. BM Valladolid" required>
+              </label>
+              <label>
+                Fecha
+                <input id="match-date" name="matchDate" type="date" required>
+              </label>
+              <label>
+                Resultado local - visitante
+                <div class="score-input">
+                  <input name="goalsLocal" type="number" inputmode="numeric" min="0" value="0" aria-label="Goles del equipo local" required>
+                  <span>–</span>
+                  <input name="goalsVisitor" type="number" inputmode="numeric" min="0" value="0" aria-label="Goles del equipo visitante" required>
+                </div>
+              </label>
+              <fieldset class="team-choice">
+                <legend>¿Con qué equipo has jugado?</legend>
+                <label><input type="radio" name="playedFor" value="local" checked><span>Local</span></label>
+                <label><input type="radio" name="playedFor" value="visitor"><span>Visitante</span></label>
+              </fieldset>
+              <label>
+                ¿Has jugado de titular?
+                <div class="starter-options">
+                  <label><input name="startedFirstHalf" type="checkbox"><span>Primera parte</span></label>
+                  <label><input name="startedSecondHalf" type="checkbox"><span>Segunda parte</span></label>
+                </div>
+              </label>
+            </div>
+            <label>
+              Comentario del partido
+              <textarea name="comment" rows="3" placeholder="Sensaciones generales, puntos fuertes y aspectos a mejorar..."></textarea>
+            </label>
+          </div>
+
+          <div class="form-section">
+            <div class="section-heading">
+              <span class="section-number">02</span>
+              <div>
+                <h3>Tu rendimiento</h3>
+                <p>Estadísticas individuales del partido.</p>
+              </div>
+            </div>
+
+            <div class="form-grid stats-grid">
+              <label>
+                ¿Has jugado?
+                <select name="played">
+                  <option value="Sí">Sí</option>
+                  <option value="No">No</option>
+                </select>
+              </label>
+              <label>
+                Minutos jugados
+                <select name="minutes">
+                  <option value="0">0 minutos</option>
+                  <option value="5">5 minutos</option>
+                  <option value="10">10 minutos</option>
+                  <option value="15">15 minutos</option>
+                  <option value="20">20 minutos</option>
+                  <option value="25">25 minutos</option>
+                  <option value="30">30 minutos</option>
+                  <option value="35">35 minutos</option>
+                  <option value="40">40 minutos</option>
+                  <option value="45">45 minutos</option>
+                  <option value="50">50 minutos</option>
+                  <option value="55">55 minutos</option>
+                  <option value="60" selected>60 minutos</option>
+                  <option value="65">65 minutos</option>
+                  <option value="70">70 minutos</option>
+                  <option value="75">75 minutos</option>
+                  <option value="80">80 minutos</option>
+                  <option value="85">85 minutos</option>
+                  <option value="90">90 minutos</option>
+                  <option value="95">95 minutos</option>
+                  <option value="100">100 minutos</option>
+                  <option value="105">105 minutos</option>
+                  <option value="110">110 minutos</option>
+                  <option value="115">115 minutos</option>
+                  <option value="120">120 minutos</option>
+                </select>
+              </label>
+              <label>
+                Posición
+                <select name="position">
+                  <option>Central</option>
+                  <option>Extremo izquierdo</option>
+                  <option>Extremo derecho</option>
+                  <option>Pivote</option>
+                  <option>Lateral izquierdo</option>
+                  <option>Lateral derecho</option>
+                  <option>Portero</option>
+                </select>
+              </label>
+              <label>
+                Cómo te encontraste globalmente
+                <div class="star-rating" role="radiogroup" aria-label="Cómo te encontraste globalmente">
+                  <input type="radio" name="feelingGlobal" id="global-star-5" value="5" checked>
+                  <label for="global-star-5" title="5 estrellas">★</label>
+                  <input type="radio" name="feelingGlobal" id="global-star-4" value="4">
+                  <label for="global-star-4" title="4 estrellas">★</label>
+                  <input type="radio" name="feelingGlobal" id="global-star-3" value="3">
+                  <label for="global-star-3" title="3 estrellas">★</label>
+                  <input type="radio" name="feelingGlobal" id="global-star-2" value="2">
+                  <label for="global-star-2" title="2 estrellas">★</label>
+                  <input type="radio" name="feelingGlobal" id="global-star-1" value="1">
+                  <label for="global-star-1" title="1 estrella">★</label>
+                </div>
+              </label>
+            </div>
+
+            <fieldset id="goalkeeper-section" class="goalkeeper-section hidden" disabled>
+              <legend>Estadísticas de portero</legend>
+              <div class="stat-group">
+                <h5>Paradas</h5>
+                <div class="stat-input-grid">
+                  <label><span>Tiros recibidos</span><input name="shotsFaced" type="number" min="0" value="0"></label>
+                  <label><span>Paradas</span><input name="saves" type="number" min="0" value="0"></label>
+                  <label><span>Goles encajados</span><input id="keeper-goals-conceded" name="keeperGoalsConceded" type="number" min="0" value="0" readonly></label>
+                  <label><span>Efectividad de paradas</span><input id="keeper-save-percentage" name="keeperSavePercentage" type="text" value="0%" readonly></label>
+                </div>
+              </div>
+              <div class="stat-group">
+                <h5>Penaltis defendidos</h5>
+                <div class="stat-input-grid">
+                  <label><span>Penaltis recibidos</span><input name="keeperPenaltiesFaced" type="number" min="0" value="0"></label>
+                  <label><span>Penaltis parados</span><input name="keeperPenaltySaves" type="number" min="0" value="0"></label>
+                  <label><span>Goles de penalti encajados</span><input id="keeper-penalties-conceded" name="keeperPenaltiesConceded" type="number" min="0" value="0" readonly></label>
+                  <label><span>Efectividad en penaltis</span><input id="keeper-penalty-save-percentage" name="keeperPenaltySavePercentage" type="text" value="0%" readonly></label>
+                </div>
+              </div>
+            </fieldset>
+
+            <div class="performance-category">
+              <h4><span class="category-dot attack"></span> Ataque</h4>
+              <label class="category-rating">
+                Cómo te encontraste en ataque
+                <div class="star-rating" role="radiogroup" aria-label="Cómo te encontraste en ataque">
+                  <input type="radio" name="feelingAttack" id="attack-star-5" value="5" checked>
+                  <label for="attack-star-5" title="5 estrellas">★</label>
+                  <input type="radio" name="feelingAttack" id="attack-star-4" value="4">
+                  <label for="attack-star-4" title="4 estrellas">★</label>
+                  <input type="radio" name="feelingAttack" id="attack-star-3" value="3">
+                  <label for="attack-star-3" title="3 estrellas">★</label>
+                  <input type="radio" name="feelingAttack" id="attack-star-2" value="2">
+                  <label for="attack-star-2" title="2 estrellas">★</label>
+                  <input type="radio" name="feelingAttack" id="attack-star-1" value="1">
+                  <label for="attack-star-1" title="1 estrella">★</label>
+                </div>
+              </label>
+              <div class="stat-group">
+                <h5>Goles</h5>
+                <div class="stat-input-grid">
+                  <label class="total-goals-field"><span>Goles totales</span><input id="goals-total" name="goals" type="number" min="0" value="0" readonly></label>
+                  <label><span>Goles en contrataque</span><input class="goal-breakdown" name="goalsCounterAttack" type="number" min="0" value="0"></label>
+                  <label><span>Goles desde tu posición</span><input class="goal-breakdown" name="goalsFromPosition" type="number" min="0" value="0"></label>
+                </div>
+              </div>
+              <div class="stat-group">
+                <h5>Otras acciones de ataque</h5>
+                <div class="stat-input-grid">
+                <label><span>Tiros totales</span><input name="shots" type="number" min="0" value="0"></label>
+                <label><span>Tiros fallados</span><input id="shots-missed" name="shotsMissed" type="number" min="0" value="0" readonly></label>
+                <label><span>Asistencias</span><input name="assists" type="number" min="0" value="0"></label>
+                <label><span>Pérdidas de balón</span><input name="turnovers" type="number" min="0" value="0"></label>
+                <label><span>Expulsiones provocadas</span><input name="expulsionsProvoked" type="number" min="0" value="0"></label>
+                </div>
+              </div>
+              <div class="stat-group">
+                <h5>Penaltis</h5>
+                <div class="stat-input-grid">
+                <label><span>Goles de penalti</span><input id="goals-penalty" name="goalsPenalty" type="number" min="0" value="0" readonly></label>
+                <label><span>Penaltis lanzados</span><input id="penalties-attempted" name="penaltiesAttempted" type="number" min="0" value="0"></label>
+                <label><span>Penaltis metidos</span><input id="penalties-scored" name="penaltiesScored" type="number" min="0" value="0"></label>
+                <label><span>Penaltis fallados</span><input id="penalties-missed" name="penaltiesMissed" type="number" min="0" value="0" readonly></label>
+                <label><span>Penaltis provocados</span><input name="penaltiesProvoked" type="number" min="0" value="0"></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="performance-category">
+              <h4><span class="category-dot defense"></span> Defensa</h4>
+              <label class="category-rating">
+                Cómo te encontraste en defensa
+                <div class="star-rating" role="radiogroup" aria-label="Cómo te encontraste en defensa">
+                  <input type="radio" name="feelingDefense" id="defense-star-5" value="5" checked>
+                  <label for="defense-star-5" title="5 estrellas">★</label>
+                  <input type="radio" name="feelingDefense" id="defense-star-4" value="4">
+                  <label for="defense-star-4" title="4 estrellas">★</label>
+                  <input type="radio" name="feelingDefense" id="defense-star-3" value="3">
+                  <label for="defense-star-3" title="3 estrellas">★</label>
+                  <input type="radio" name="feelingDefense" id="defense-star-2" value="2">
+                  <label for="defense-star-2" title="2 estrellas">★</label>
+                  <input type="radio" name="feelingDefense" id="defense-star-1" value="1">
+                  <label for="defense-star-1" title="1 estrella">★</label>
+                </div>
+              </label>
+              <div class="stat-input-grid">
+                <label><span>Robos</span><input name="steals" type="number" min="0" value="0"></label>
+                <label><span>Penaltis cometidos</span><input name="penaltiesConceded" type="number" min="0" value="0"></label>
+                <label><span>Exclusiones propias (2 min)</span><input name="twoMinutes" type="number" min="0" max="3" value="0"></label>
+                <label><span>Tarjetas amarillas</span><input name="yellowCards" type="number" min="0" max="1" value="0"></label>
+                <label><span>Tarjetas azules</span><input name="blueCards" type="number" min="0" max="1" value="0"></label>
+                <label><span>Tarjetas rojas</span><input name="redCards" type="number" min="0" max="1" value="0"></label>
+              </div>
+            </div>
+            <label class="check-row">
+              <input name="substituted" type="checkbox">
+              <span>¿Te han sacado o sustituido durante el partido?</span>
+            </label>
+            <label class="check-row">
+              <input name="injured" type="checkbox">
+              <span>¿Has sufrido una lesión durante el partido?</span>
+            </label>
+          </div>
+
+          <div class="form-actions">
+            <button id="cancel-match" class="secondary-button" type="button">Cancelar</button>
+            <button class="primary-button" type="submit">Guardar partido</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="matches-view" class="view hidden">
+        <div class="matches-toolbar">
+          <label class="search-box">
+            <span>⌕</span>
+            <input id="match-search" type="search" placeholder="Buscar rival o comentario">
+          </label>
+        </div>
+        <div id="matches-list" class="matches-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="match-detail-dialog" class="match-detail-dialog" aria-labelledby="match-detail-title">
+    <div class="detail-heading">
+      <div>
+        <span class="eyebrow">ESTADÍSTICAS DEL PARTIDO</span>
+        <h2 id="match-detail-title"></h2>
+        <p id="match-detail-subtitle"></p>
+      </div>
+      <button id="close-match-detail" class="detail-close" type="button" aria-label="Cerrar estadísticas">×</button>
+    </div>
+    <div id="match-detail-content" class="match-detail-content"></div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
