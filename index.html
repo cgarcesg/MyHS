@@ -24,19 +24,21 @@
       <div class="login-heading">
         <span class="eyebrow">BIENVENIDO</span>
         <h2 id="login-title">Accede a tu rendimiento</h2>
-        <p>Guarda tus partidos y sigue tu evolución.</p>
+        <p>Inicia sesión para consultar tus partidos desde cualquier dispositivo.</p>
       </div>
       <form id="login-form">
         <label for="email">Correo electrónico</label>
-        <input id="email" type="email" value="jugador@myhs.es" autocomplete="email" required>
+        <input id="email" type="email" autocomplete="email" required>
 
         <label for="password">Contraseña</label>
         <div class="password-wrap">
-          <input id="password" type="password" value="balonmano" autocomplete="current-password" required>
+          <input id="password" type="password" autocomplete="current-password" minlength="6" required>
           <button id="toggle-password" type="button" aria-label="Mostrar contraseña">Ver</button>
         </div>
 
-        <button class="primary-button" type="submit">Entrar</button>
+        <p id="auth-message" class="auth-message" role="status" aria-live="polite"></p>
+        <button id="login-button" class="primary-button" type="submit">Entrar</button>
+        <button id="signup-button" class="secondary-button signup-button" type="button">Crear cuenta</button>
       </form>
     </section>
   </main>
@@ -56,6 +58,9 @@
         </button>
         <button class="nav-item" type="button" data-view="new-match">
           <span class="nav-icon">＋</span><span>Nuevo partido</span>
+        </button>
+        <button class="nav-item" type="button" data-view="sharing">
+          <span class="nav-icon">♧</span><span>Compartir</span>
         </button>
       </nav>
       <button id="logout-button" class="logout-button" type="button">
@@ -80,6 +85,10 @@
       </header>
 
       <section id="dashboard-view" class="view">
+        <div class="dashboard-filter">
+          <label for="dashboard-owner-filter">Estadísticas de</label>
+          <select id="dashboard-owner-filter"></select>
+        </div>
         <div class="metrics-grid">
           <article class="metric-card coral">
             <span>PARTIDOS</span>
@@ -212,6 +221,11 @@
               Comentario del partido
               <textarea name="comment" rows="3" placeholder="Sensaciones generales, puntos fuertes y aspectos a mejorar..."></textarea>
             </label>
+            <fieldset class="share-fieldset">
+              <legend>Compartir este partido</legend>
+              <p>Es privado si no marcas ningún grupo. Las lesiones no se comparten.</p>
+              <div id="match-share-groups" class="share-checkboxes"></div>
+            </fieldset>
           </div>
 
           <div class="form-section">
@@ -411,6 +425,65 @@
         </div>
         <div id="matches-list" class="matches-list"></div>
       </section>
+
+      <section id="sharing-view" class="view hidden">
+        <div class="section-heading sharing-intro">
+          <span class="section-number">03</span>
+          <div>
+            <h3>Seguidores y grupos</h3>
+            <p>Controla quién puede consultar tus estadísticas compartidas.</p>
+          </div>
+        </div>
+
+        <div id="incoming-invites-panel" class="panel sharing-panel hidden">
+          <div class="panel-heading"><div><span class="eyebrow">INVITACIONES</span><h3>Te han invitado a seguir estadísticas</h3></div></div>
+          <div id="incoming-invites-list"></div>
+        </div>
+
+        <div class="sharing-grid">
+          <article class="panel sharing-panel">
+            <div class="panel-heading"><div><span class="eyebrow">TUS GRUPOS</span><h3>Gestionar grupos</h3></div></div>
+            <form id="group-create-form" class="inline-form">
+              <label for="new-group-name">Crear grupo</label>
+              <div class="inline-controls">
+                <input id="new-group-name" name="groupName" type="text" maxlength="50" placeholder="Ej. Juvenil A" required>
+                <button class="primary-button" type="submit">Crear</button>
+              </div>
+            </form>
+            <div id="group-list" class="management-list"></div>
+          </article>
+
+          <article class="panel sharing-panel">
+            <div class="panel-heading"><div><span class="eyebrow">INVITAR</span><h3>Añadir seguidor</h3></div></div>
+            <form id="follower-invite-form" class="follower-invite-form">
+              <label for="follower-email">Correo del seguidor</label>
+              <input id="follower-email" name="email" type="email" autocomplete="email" placeholder="persona@correo.com" required>
+              <fieldset class="share-fieldset">
+                <legend>Asignar a grupos</legend>
+                <div id="invite-group-checkboxes" class="share-checkboxes"></div>
+              </fieldset>
+              <button class="primary-button" type="submit">Enviar invitación</button>
+            </form>
+          </article>
+        </div>
+
+        <article class="panel sharing-panel">
+          <div class="panel-heading"><div><span class="eyebrow">ACCESO A TUS DATOS</span><h3>Seguidores y peticiones</h3></div></div>
+          <div id="follower-list" class="management-list"></div>
+        </article>
+
+        <article id="admin-overview-panel" class="panel sharing-panel hidden">
+          <div class="panel-heading">
+            <div><span class="eyebrow">ADMINISTRACIÓN GLOBAL</span><h3>Grupos y seguidores de todas las cuentas</h3><p>Vista global de solo lectura.</p></div>
+          </div>
+          <div id="admin-overview-list" class="management-list"></div>
+        </article>
+
+        <article class="panel sharing-panel">
+          <div class="panel-heading"><div><span class="eyebrow">PRIVACIDAD</span><h3 id="access-log-title">Accesos a tus estadísticas</h3><p>Se registra cada consulta de partidos compartidos.</p></div></div>
+          <div id="access-log-list" class="management-list"></div>
+        </article>
+      </section>
     </main>
   </div>
 
@@ -427,6 +500,8 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

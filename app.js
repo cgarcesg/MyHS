@@ -1,20 +1,77 @@
-const STORAGE_KEY = "myhs_matches";
-const SESSION_KEY = "myhs_logged_in";
-
 const loginScreen = document.querySelector("#login-screen");
 const app = document.querySelector("#app");
 const matchForm = document.querySelector("#match-form");
+const authMessage = document.querySelector("#auth-message");
+const config = window.MYHS_SUPABASE_CONFIG;
+const hasSupabaseConfig = Boolean(
+  window.supabase &&
+  config &&
+  typeof config.url === "string" &&
+  typeof config.anonKey === "string" &&
+  config.url &&
+  config.anonKey &&
+  !config.url.startsWith("PEGA_AQUI_") &&
+  !config.anonKey.startsWith("PEGA_AQUI_")
+);
+let supabaseClient = null;
+let supabaseInitError = "";
+if (hasSupabaseConfig) {
+  try {
+    supabaseClient = window.supabase.createClient(config.url, config.anonKey);
+  } catch (error) {
+    supabaseInitError = error.message;
+  }
+}
+const supabaseReady = Boolean(supabaseClient);
+let matchesCache = [];
+let currentUser = null;
+let loadedUserId = null;
+let myGroups = [];
+let isSuperAdmin = false;
 
 document.querySelectorAll('input[type="number"]').forEach(input => {
   input.setAttribute("inputmode", "numeric");
 });
 
 function getMatches() {
-  return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+  return matchesCache;
 }
 
-function saveMatches(matches) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(matches));
+async function loadMatches() {
+  if (!supabaseClient || !currentUser) return;
+
+  const { data, error } = await supabaseClient.rpc("get_visible_matches");
+  if (error) throw error;
+
+  matchesCache = data.map(row => ({
+    ...row.data,
+    id: row.match_id,
+    matchDate: row.match_date || row.data.matchDate,
+    ownerUserId: row.owner_user_id,
+    ownerName: row.owner_name
+  }));
+}
+
+async function loadMyGroups() {
+  const { data, error } = await supabaseClient.rpc("get_my_groups");
+  if (error) throw error;
+  myGroups = data.map(group => ({
+    id: group.group_id,
+    name: group.name,
+    isDefault: group.is_default
+  }));
+  renderGroupCheckboxes("#match-share-groups", "match-share-group");
+  renderGroupCheckboxes("#invite-group-checkboxes", "invite-group");
+}
+
+async function createMatch(match, groupIds) {
+  const { data: matchId, error } = await supabaseClient.rpc("create_match_with_shares", {
+    p_match_date: match.matchDate,
+    p_data: match,
+    p_group_ids: groupIds
+  });
+  if (error) throw error;
+  return matchId;
 }
 
 function formatDate(dateString) {
@@ -36,6 +93,137 @@ function showToast(message) {
   window.setTimeout(() => toast.classList.remove("show"), 2600);
 }
 
+function setAuthMessage(message, type = "") {
+  authMessage.textContent = message;
+  authMessage.className = `auth-message ${type}`.trim();
+}
+
+function getAuthErrorMessage(error) {
+  const messages = {
+    invalid_credentials: "Correo o contraseña incorrectos.",
+    email_not_confirmed: "Confirma tu correo antes de iniciar sesión.",
+    user_already_exists: "Ya existe una cuenta con ese correo. Prueba a iniciar sesión.",
+    weak_password: "La contraseña es demasiado débil. Usa al menos 6 caracteres."
+  };
+  return messages[error.code] || error.message || "No se pudo completar la autenticación.";
+}
+
+function showSignedInUser(user) {
+  const email = user.email || "Jugador";
+  const initials = email.split("@")[0].slice(0, 2).toUpperCase();
+  document.querySelector(".profile .avatar").textContent = initials;
+  document.querySelector(".profile strong").textContent = email;
+  document.querySelector(".profile small").textContent = "MyHS";
+}
+
+async function importLocalMatchesIfNeeded() {
+  let localMatches;
+  try {
+    localMatches = JSON.parse(localStorage.getItem("myhs_matches") || "[]");
+  } catch {
+    throw new Error("No se pudieron leer los partidos guardados en este navegador.");
+  }
+  if (!Array.isArray(localMatches) || localMatches.length === 0) return;
+
+  const shouldImport = window.confirm(
+    `Hay ${localMatches.length} partido(s) guardado(s) en este navegador. ¿Quieres copiarlos a tu cuenta de MyHS para verlos en tus otros dispositivos?`
+  );
+  if (!shouldImport) {
+    showToast("Los partidos antiguos siguen guardados solo en este navegador.");
+    return;
+  }
+
+  const matchesToImport = localMatches.filter(match => match.matchDate);
+  if (matchesToImport.length === 0) {
+    showToast("No se encontraron partidos antiguos con una fecha válida para importar.");
+    return;
+  }
+
+  const { data, error } = await supabaseClient.rpc("import_my_local_matches", {
+    p_matches: matchesToImport
+  });
+  if (error) throw error;
+
+  await loadMatches();
+  showToast(`${data} partido(s) importado(s) a tu cuenta.`);
+}
+
+async function handleSignedIn(user) {
+  if (loadedUserId === user.id) return;
+  currentUser = user;
+  loadedUserId = user.id;
+  matchesCache = [];
+  isSuperAdmin = false;
+  loginScreen.classList.add("hidden");
+  app.classList.remove("hidden");
+  showSignedInUser(user);
+  try {
+    isSuperAdmin = await callRpc("myhs_is_superadmin");
+    await loadMatches();
+    await loadMyGroups();
+    const ownMatches = matchesCache.filter(match => match.ownerUserId === currentUser.id);
+    if (ownMatches.length === 0) await importLocalMatchesIfNeeded();
+    renderDashboard();
+    if (new URLSearchParams(window.location.search).has("invite")) setView("sharing");
+  } catch (error) {
+    loadedUserId = null;
+    showToast(`No se pudieron cargar los partidos: ${error.message}`);
+  }
+}
+
+function handleSignedOut() {
+  currentUser = null;
+  loadedUserId = null;
+  isSuperAdmin = false;
+  matchesCache = [];
+  myGroups = [];
+  app.classList.add("hidden");
+  loginScreen.classList.remove("hidden");
+  document.querySelector("#login-form").reset();
+}
+
+function initializeSupabaseAuth() {
+  if (!supabaseReady) {
+    const message = supabaseInitError
+      ? `Revisa la configuración de Supabase: ${supabaseInitError}`
+      : "Configura la URL y la clave pública de Supabase en supabase-config.js para activar el acceso.";
+    setAuthMessage(message, "error");
+    document.querySelector("#login-button").disabled = true;
+    document.querySelector("#signup-button").disabled = true;
+    return;
+  }
+
+  supabaseClient.auth.onAuthStateChange((event, session) => {
+    window.setTimeout(() => {
+      if (session?.user) {
+        handleSignedIn(session.user);
+        if (event === "SIGNED_IN") recordLoginActivity();
+      } else if (event === "SIGNED_OUT") {
+        handleSignedOut();
+      }
+    }, 0);
+  });
+
+  supabaseClient.auth.getSession().then(({ data, error }) => {
+    if (error) {
+      setAuthMessage(`No se pudo comprobar la sesión: ${error.message}`, "error");
+      return;
+    }
+    if (data.session?.user) handleSignedIn(data.session.user);
+  }).catch(error => {
+    setAuthMessage(`No se pudo conectar con Supabase: ${error.message}`, "error");
+  });
+}
+
+async function recordLoginActivity() {
+  try {
+    await callRpc("record_my_login");
+  } catch (error) {
+    console.error("Could not record MyHS login activity.", error);
+    showToast("Sesión iniciada, pero no se pudo registrar la actividad de uso.");
+  }
+}
+
 function setView(viewName) {
   document.querySelectorAll(".view").forEach(view => view.classList.add("hidden"));
   document.querySelector(`#${viewName}-view`).classList.remove("hidden");
@@ -45,13 +233,15 @@ function setView(viewName) {
   const titles = {
     dashboard: ["MI TEMPORADA", "Resumen"],
     matches: ["HISTORIAL", "Mis partidos"],
-    "new-match": ["NUEVO REGISTRO", "Añadir partido"]
+    "new-match": ["NUEVO REGISTRO", "Añadir partido"],
+    sharing: ["PRIVACIDAD", "Seguidores y grupos"]
   };
   document.querySelector("#view-kicker").textContent = titles[viewName][0];
   document.querySelector("#view-title").textContent = titles[viewName][1];
 
   if (viewName === "dashboard") renderDashboard();
   if (viewName === "matches") renderMatches();
+  if (viewName === "sharing") renderSharing();
 }
 
 function getResult(match) {
@@ -68,8 +258,8 @@ function getResult(match) {
 
 function getTeams(match) {
   return {
-    local: match.localTeam || "Equipo local",
-    visitor: match.visitorTeam || "Equipo visitante"
+    local: typeof match.localTeam === "string" && match.localTeam.trim() ? match.localTeam : "Equipo local",
+    visitor: typeof match.visitorTeam === "string" && match.visitorTeam.trim() ? match.visitorTeam : "Equipo visitante"
   };
 }
 
@@ -84,7 +274,7 @@ function getOpponent(match) {
   const teams = getTeams(match);
   if (match.playedFor === "visitor") return teams.local;
   if (match.playedFor === "local") return teams.visitor;
-  return match.opponent || teams.visitor;
+  return typeof match.opponent === "string" && match.opponent ? match.opponent : teams.visitor;
 }
 
 function renderTrendChart(containerId, matches, getValue, formatValue, emptyMessage, fixedMaximum) {
@@ -114,7 +304,25 @@ function renderTrendChart(containerId, matches, getValue, formatValue, emptyMess
 }
 
 function renderDashboard() {
-  const matches = getMatches();
+  const allMatches = getMatches();
+  const owners = new Map();
+  if (currentUser) owners.set(currentUser.id, currentUser.email || "Mis estadísticas");
+  allMatches.forEach(match => owners.set(match.ownerUserId, match.ownerName || "Jugador"));
+
+  const ownerFilter = document.querySelector("#dashboard-owner-filter");
+  const previousOwner = ownerFilter.value || currentUser?.id;
+  ownerFilter.innerHTML = [...owners.entries()]
+    .map(([id, name]) => `<option value="${escapeHtml(id)}">${id === currentUser?.id ? "Mis estadísticas" : escapeHtml(name)}</option>`)
+    .join("");
+
+  let selectedOwner = [...owners.keys()].includes(previousOwner) ? previousOwner : "";
+  if (!selectedOwner) {
+    selectedOwner = owners.has(currentUser?.id) ? currentUser.id : (owners.keys().next().value || "");
+  }
+  ownerFilter.value = selectedOwner;
+  const matches = allMatches.filter(match => match.ownerUserId === selectedOwner);
+  ownerFilter.onchange = () => renderDashboard();
+
   const totalGoals = matches.reduce((sum, match) => sum + Number(match.goals || 0), 0);
   const totalAssists = matches.reduce((sum, match) => sum + Number(match.assists || 0), 0);
   const totalShots = matches.reduce((sum, match) => sum + Number(match.shots || 0), 0);
@@ -162,10 +370,10 @@ function renderDashboard() {
     const score = getScore(match);
     return `
       <div class="recent-match">
-        <div class="match-badge">${opponent.slice(0, 2).toUpperCase()}</div>
+        <div class="match-badge">${escapeHtml(opponent.slice(0, 2).toUpperCase())}</div>
         <div class="match-info">
-          <strong>${escapeHtml(opponent)}</strong>
-          <small>${formatDate(match.matchDate)} · ${match.goals} goles</small>
+          <strong>${escapeHtml(getTeams(match).local)} vs ${escapeHtml(getTeams(match).visitor)}</strong>
+          <small>${formatDate(match.matchDate)} · ${Number(match.goals || 0)} goles</small>
         </div>
         <div class="score ${result.className}">
           ${score.local}-${score.visitor}
@@ -192,19 +400,176 @@ function renderMatches(query = "") {
     const score = getScore(match);
     const teams = getTeams(match);
     const playerTeam = match.playedFor === "visitor" ? teams.visitor : teams.local;
+    const ownerLabel = match.ownerUserId === currentUser?.id ? "Mis estadísticas" : `Estadísticas de ${match.ownerName || "seguidor"}`;
     return `
       <article class="match-row">
-        <div class="match-badge">${opponent.slice(0, 2).toUpperCase()}</div>
+        <div class="match-badge">${escapeHtml(opponent.slice(0, 2).toUpperCase())}</div>
         <div class="match-info">
           <strong>${escapeHtml(teams.local)} vs ${escapeHtml(teams.visitor)}</strong>
-          <small>${formatDate(match.matchDate)} · ${escapeHtml(playerTeam)} · ${escapeHtml(match.position)} · Global ${formatStars(match.feelingGlobal ?? match.feeling)} · Ataque ${formatStars(match.feelingAttack)} · Defensa ${formatStars(match.feelingDefense)}</small>
+          <small>${escapeHtml(ownerLabel)} · ${formatDate(match.matchDate)} · ${escapeHtml(playerTeam)} · ${escapeHtml(match.position)} · Global ${formatStars(match.feelingGlobal ?? match.feeling)} · Ataque ${formatStars(match.feelingAttack)} · Defensa ${formatStars(match.feelingDefense)}</small>
           <button class="match-open-button" type="button" data-match-id="${escapeHtml(match.id)}">Ver estadísticas</button>
         </div>
-        <div class="match-details">${match.goals} goles · ${match.assists} asistencias · ${match.minutes} min</div>
+        <div class="match-details">${Number(match.goals || 0)} goles · ${Number(match.assists || 0)} asistencias · ${Number(match.minutes || 0)} min</div>
         <div class="score ${result.className}">${score.local}-${score.visitor}<br><small>${result.label}</small></div>
       </article>
     `;
   }).join("") : '<div class="empty-state"><strong>No hay partidos</strong>Prueba otra búsqueda o añade un nuevo partido.</div>';
+}
+
+function renderGroupCheckboxes(selector, inputName, selectedIds = []) {
+  const container = document.querySelector(selector);
+  if (!myGroups.length) {
+    container.innerHTML = '<p class="muted-note">No hay grupos disponibles.</p>';
+    return;
+  }
+  container.innerHTML = myGroups.map(group => `
+    <label class="share-checkbox">
+      <input type="checkbox" name="${inputName}" value="${escapeHtml(group.id)}" ${selectedIds.includes(group.id) ? "checked" : ""}>
+      <span>${escapeHtml(group.name)}</span>
+    </label>
+  `).join("");
+}
+
+async function callRpc(name, args = {}) {
+  const { data, error } = await supabaseClient.rpc(name, args);
+  if (error) throw error;
+  return data;
+}
+
+function renderFollowerList(followers) {
+  const container = document.querySelector("#follower-list");
+  if (!followers.length) {
+    container.innerHTML = '<div class="empty-state"><strong>Aún no hay seguidores</strong>Invita a alguien por correo para compartir partidos.</div>';
+    return;
+  }
+
+  const statusLabels = {
+    pending: "Pendiente de aceptación",
+    accepted: "Activo",
+    rejected: "Rechazado",
+    revoked: "Acceso retirado"
+  };
+  container.innerHTML = followers.map(follower => {
+    const active = follower.status === "accepted" || follower.status === "pending";
+    return `
+      <article class="management-row">
+        <div class="management-row-heading">
+          <div>
+            <strong>${escapeHtml(follower.email)}</strong>
+            <small>${statusLabels[follower.status] || escapeHtml(follower.status)} · Invitado ${formatDate(follower.created_at.slice(0, 10))}</small>
+          </div>
+          <span class="status-pill ${follower.status}">${statusLabels[follower.status] || escapeHtml(follower.status)}</span>
+        </div>
+        ${active ? `
+          <fieldset class="share-fieldset follower-groups" data-follower-id="${escapeHtml(follower.request_id)}">
+            <legend>Grupos asignados</legend>
+            <div class="share-checkboxes">
+              ${myGroups.map(group => `
+                <label class="share-checkbox">
+                  <input type="checkbox" value="${escapeHtml(group.id)}" ${follower.group_ids.includes(group.id) ? "checked" : ""}>
+                  <span>${escapeHtml(group.name)}</span>
+                </label>
+              `).join("")}
+            </div>
+          </fieldset>
+          <div class="management-actions">
+            <button class="secondary-button" type="button" data-action="save-follower-groups" data-request-id="${escapeHtml(follower.request_id)}">Guardar grupos</button>
+            ${follower.status === "pending" ? `<button class="secondary-button" type="button" data-action="resend-invite" data-request-id="${escapeHtml(follower.request_id)}">Reenviar invitación</button>` : ""}
+            <button class="danger-button" type="button" data-action="revoke-follower" data-request-id="${escapeHtml(follower.request_id)}">Quitar acceso</button>
+          </div>
+        ` : ""}
+      </article>
+    `;
+  }).join("");
+}
+
+async function renderSharing() {
+  if (!supabaseClient || !currentUser) return;
+
+  try {
+    const [groups, followers, invites, accessLogs, adminOverview] = await Promise.all([
+      callRpc("get_my_groups"),
+      callRpc("get_my_followers"),
+      callRpc("get_incoming_follow_invites"),
+      callRpc("get_my_access_logs"),
+      isSuperAdmin ? callRpc("get_admin_overview") : Promise.resolve([])
+    ]);
+
+    myGroups = groups.map(group => ({
+      id: group.group_id,
+      name: group.name,
+      isDefault: group.is_default
+    }));
+    renderGroupCheckboxes("#match-share-groups", "match-share-group");
+    renderGroupCheckboxes("#invite-group-checkboxes", "invite-group");
+
+    document.querySelector("#group-list").innerHTML = myGroups.map(group => `
+      <div class="management-row compact-row">
+        <strong>${escapeHtml(group.name)}</strong>
+        ${group.isDefault
+          ? '<span class="status-pill">Predeterminado</span>'
+          : `<button class="danger-button small-danger" type="button" data-action="delete-group" data-group-id="${escapeHtml(group.id)}">Eliminar</button>`}
+      </div>
+    `).join("");
+
+    renderFollowerList(followers);
+
+    const adminOverviewPanel = document.querySelector("#admin-overview-panel");
+    adminOverviewPanel.classList.toggle("hidden", !isSuperAdmin);
+    if (isSuperAdmin) {
+      document.querySelector("#admin-overview-list").innerHTML = adminOverview.length
+        ? adminOverview.map(record => record.record_type === "group" ? `
+          <div class="management-row compact-row">
+            <div>
+              <strong>${escapeHtml(record.owner_email)}</strong>
+              <small>Grupo: ${escapeHtml(record.group_name)} · Creado ${formatDate(record.created_at.slice(0, 10))}</small>
+            </div>
+            <span class="status-pill">Grupo</span>
+          </div>
+        ` : `
+          <div class="management-row compact-row">
+            <div>
+              <strong>${escapeHtml(record.owner_email)} → ${escapeHtml(record.follower_email)}</strong>
+              <small>${escapeHtml(record.group_names.join(", ")) || "Sin grupos"} · ${formatDate(record.created_at.slice(0, 10))}</small>
+            </div>
+            <span class="status-pill ${escapeHtml(record.status)}">${escapeHtml(record.status)}</span>
+          </div>
+        `).join("")
+        : '<div class="empty-state"><strong>Sin datos de grupos o seguidores</strong>El resumen global aparecerá aquí.</div>';
+    }
+
+    const invitePanel = document.querySelector("#incoming-invites-panel");
+    const inviteList = document.querySelector("#incoming-invites-list");
+    invitePanel.classList.toggle("hidden", invites.length === 0);
+    inviteList.innerHTML = invites.map(invite => `
+      <article class="management-row compact-row">
+        <div>
+          <strong>${escapeHtml(invite.owner_email)}</strong>
+          <small>Grupos: ${escapeHtml(invite.group_names.join(", "))}</small>
+        </div>
+        <div class="management-actions">
+          <button class="primary-button" type="button" data-action="accept-invite" data-request-id="${escapeHtml(invite.request_id)}">Aceptar</button>
+          <button class="secondary-button" type="button" data-action="reject-invite" data-request-id="${escapeHtml(invite.request_id)}">Rechazar</button>
+        </div>
+      </article>
+    `).join("");
+
+    const accessLogList = document.querySelector("#access-log-list");
+    document.querySelector("#access-log-title").textContent = isSuperAdmin
+      ? "Accesos registrados en MyHS"
+      : "Accesos a tus estadísticas";
+    accessLogList.innerHTML = accessLogs.length ? accessLogs.map(log => `
+      <div class="management-row compact-row">
+        <div>
+          <strong>${escapeHtml(log.viewer_email || "Cuenta de MyHS")}</strong>
+          <small>${escapeHtml(log.local_team)} vs ${escapeHtml(log.visitor_team)} · ${formatDate(log.match_date)}</small>
+        </div>
+        <time>${new Intl.DateTimeFormat("es-ES", { dateStyle: "short", timeStyle: "short" }).format(new Date(log.accessed_at))}</time>
+      </div>
+    `).join("") : '<div class="empty-state"><strong>Aún no hay accesos registrados</strong>Aquí verás quién consulta los partidos que compartes.</div>';
+  } catch (error) {
+    showToast(`No se pudo cargar la gestión de grupos: ${error.message}`);
+  }
 }
 
 function detailStat(label, value) {
@@ -217,6 +582,7 @@ function renderMatchDetails(match) {
   const opponent = getOpponent(match);
   const playerTeam = match.playedFor === "visitor" ? teams.visitor : teams.local;
   const position = match.position || "Sin indicar";
+  const ownerLabel = match.ownerUserId === currentUser?.id ? "Tus estadísticas" : `Estadísticas de ${match.ownerName || "seguidor"}`;
   const goals = Number(match.goals || 0);
   const shots = Number(match.shots || 0);
   const shootingAccuracy = shots ? `${((goals / shots) * 100).toFixed(1)}%` : "—";
@@ -230,7 +596,7 @@ function renderMatchDetails(match) {
 
   document.querySelector("#match-detail-title").textContent = `${teams.local} ${score.local}–${score.visitor} ${teams.visitor}`;
   document.querySelector("#match-detail-subtitle").textContent =
-    `${formatDate(match.matchDate)} · Jugaste con ${playerTeam} · ${getResult(match).label}`;
+    `${ownerLabel} · ${formatDate(match.matchDate)} · Jugaste con ${playerTeam} · ${getResult(match).label}`;
 
   document.querySelector("#match-detail-content").innerHTML = `
     ${statGroup("Participación", [
@@ -279,7 +645,7 @@ function renderMatchDetails(match) {
     ]) : ""}
     ${statGroup("Después del partido", [
       detailStat("Sustituido", match.substituted ? "Sí" : "No"),
-      detailStat("Lesión", match.injured ? "Sí" : "No")
+      detailStat("Lesión", match.injured === undefined ? "Privado" : (match.injured ? "Sí" : "No"))
     ])}
     <section class="detail-group">
       <h3>Comentario</h3>
@@ -291,7 +657,7 @@ function renderMatchDetails(match) {
 }
 
 function escapeHtml(value) {
-  return String(value || "")
+  return String(value ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
@@ -303,12 +669,69 @@ function formatStars(value) {
   return "★".repeat(rating) + "☆".repeat(5 - rating);
 }
 
-document.querySelector("#login-form").addEventListener("submit", event => {
+document.querySelector("#login-form").addEventListener("submit", async event => {
   event.preventDefault();
-  sessionStorage.setItem(SESSION_KEY, "true");
-  loginScreen.classList.add("hidden");
-  app.classList.remove("hidden");
-  renderDashboard();
+  if (!supabaseClient) return;
+
+  const submitButton = document.querySelector("#login-button");
+  submitButton.disabled = true;
+  setAuthMessage("Iniciando sesión...");
+  try {
+    const { data, error } = await supabaseClient.auth.signInWithPassword({
+      email: document.querySelector("#email").value.trim(),
+      password: document.querySelector("#password").value
+    });
+    if (error) throw error;
+    await recordLoginActivity();
+    await handleSignedIn(data.user);
+    setAuthMessage("");
+  } catch (error) {
+    setAuthMessage(getAuthErrorMessage(error), "error");
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+document.querySelector("#signup-button").addEventListener("click", async event => {
+  if (!supabaseClient) return;
+  if (!document.querySelector("#login-form").reportValidity()) return;
+
+  const button = event.currentTarget;
+  button.disabled = true;
+  setAuthMessage("Creando cuenta...");
+  try {
+    const { data, error } = await supabaseClient.auth.signUp({
+      email: document.querySelector("#email").value.trim(),
+      password: document.querySelector("#password").value,
+      options: { emailRedirectTo: window.location.href.split(/[?#]/)[0] }
+    });
+    if (error) throw error;
+
+    if (data.user) {
+      try {
+        const { error: notificationError } = await supabaseClient.functions.invoke("notify-admin-new-user", {
+          body: { userId: data.user.id }
+        });
+        if (notificationError) {
+          showToast(`Cuenta creada, pero no se pudo avisar a los administradores: ${notificationError.message}`);
+        }
+      } catch (notificationError) {
+        showToast(`Cuenta creada, pero falló el aviso a los administradores: ${notificationError.message}`);
+      }
+    }
+
+    if (data.session && data.user) {
+      await recordLoginActivity();
+      await handleSignedIn(data.user);
+      setAuthMessage("");
+    } else {
+      setAuthMessage("Cuenta creada. Revisa tu correo para confirmar la dirección y luego inicia sesión.", "success");
+    }
+  } catch (error) {
+    setAuthMessage(getAuthErrorMessage(error), "error");
+  } finally {
+    button.disabled = false;
+  }
 });
 
 document.querySelector("#toggle-password").addEventListener("click", event => {
@@ -318,10 +741,15 @@ document.querySelector("#toggle-password").addEventListener("click", event => {
   event.currentTarget.textContent = showing ? "Ver" : "Ocultar";
 });
 
-document.querySelector("#logout-button").addEventListener("click", () => {
-  sessionStorage.removeItem(SESSION_KEY);
-  app.classList.add("hidden");
-  loginScreen.classList.remove("hidden");
+document.querySelector("#logout-button").addEventListener("click", async () => {
+  if (!supabaseClient) return;
+  try {
+    const { error } = await supabaseClient.auth.signOut();
+    if (error) throw error;
+    handleSignedOut();
+  } catch (error) {
+    showToast(`No se pudo cerrar sesión: ${error.message}`);
+  }
 });
 
 document.querySelector("#menu-button").addEventListener("click", () => {
@@ -330,6 +758,118 @@ document.querySelector("#menu-button").addEventListener("click", () => {
 
 document.querySelectorAll("[data-view]").forEach(button => {
   button.addEventListener("click", () => setView(button.dataset.view));
+});
+
+document.querySelector("#group-create-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const nameInput = document.querySelector("#new-group-name");
+  try {
+    await callRpc("create_my_group", { p_name: nameInput.value.trim() });
+    nameInput.value = "";
+    await loadMyGroups();
+    await renderSharing();
+    showToast("Grupo creado.");
+  } catch (error) {
+    showToast(`No se pudo crear el grupo: ${error.message}`);
+  }
+});
+
+document.querySelector("#follower-invite-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const groupIds = [...document.querySelectorAll('#invite-group-checkboxes input:checked')].map(input => input.value);
+  if (groupIds.length === 0) {
+    showToast("Selecciona al menos un grupo para la invitación.");
+    return;
+  }
+
+  const submitButton = event.currentTarget.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  try {
+    const requestId = await callRpc("create_follow_invite", {
+      p_email: document.querySelector("#follower-email").value.trim(),
+      p_group_ids: groupIds
+    });
+    const { data: inviteResult, error } = await supabaseClient.functions.invoke("send-follower-invite", {
+      body: { requestId }
+    });
+    document.querySelector("#follower-invite-form").reset();
+    await renderSharing();
+    if (error) {
+      showToast(`La invitación quedó pendiente, pero falló el correo: ${error.message}`);
+    } else if (inviteResult?.adminNotified === false) {
+      showToast("Invitación enviada, pero no se pudo avisar a los administradores.");
+    } else {
+      showToast("Invitación enviada por correo.");
+    }
+  } catch (error) {
+    showToast(`No se pudo enviar la invitación: ${error.message}`);
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+document.querySelector("#sharing-view").addEventListener("click", async event => {
+  const button = event.target.closest("[data-action]");
+  if (!button) return;
+  const requestId = button.dataset.requestId;
+  const action = button.dataset.action;
+
+  try {
+    if (action === "delete-group") {
+      if (!window.confirm("¿Eliminar este grupo? Los seguidores dejarán de pertenecer a él y se retirará el acceso a los partidos compartidos con este grupo.")) return;
+      await callRpc("delete_my_group", { p_group_id: button.dataset.groupId });
+      await loadMyGroups();
+      await loadMatches();
+      await renderSharing();
+      renderDashboard();
+      showToast("Grupo eliminado; sus permisos de acceso también se han retirado.");
+      return;
+    }
+
+    if (action === "save-follower-groups") {
+      const groupSelector = button.closest(".management-row").querySelector(".follower-groups");
+      const groupIds = [...groupSelector.querySelectorAll("input:checked")].map(input => input.value);
+      await callRpc("set_my_follower_groups", { p_request_id: requestId, p_group_ids: groupIds });
+      await loadMatches();
+      await renderSharing();
+      showToast("Grupos del seguidor actualizados.");
+      return;
+    }
+
+    if (action === "revoke-follower") {
+      if (!window.confirm("¿Retirar el acceso de este seguidor a todos tus partidos compartidos?")) return;
+      await callRpc("revoke_my_follower", { p_request_id: requestId });
+      await loadMatches();
+      await renderSharing();
+      renderDashboard();
+      showToast("Acceso retirado.");
+      return;
+    }
+
+    if (action === "resend-invite") {
+      const { data: inviteResult, error } = await supabaseClient.functions.invoke("send-follower-invite", {
+        body: { requestId }
+      });
+      if (error) throw error;
+      showToast(inviteResult?.adminNotified === false
+        ? "Invitación reenviada, pero no se pudo avisar a los administradores."
+        : "Invitación reenviada.");
+      return;
+    }
+
+    if (action === "accept-invite" || action === "reject-invite") {
+      await callRpc("respond_to_follow_invite", {
+        p_request_id: requestId,
+        p_accept: action === "accept-invite"
+      });
+      await loadMatches();
+      await renderSharing();
+      renderDashboard();
+      showToast(action === "accept-invite" ? "Invitación aceptada." : "Invitación rechazada.");
+    }
+  } catch (error) {
+    showToast(`No se pudo completar la acción: ${error.message}`);
+  }
 });
 
 function updateGoalkeeperStats() {
@@ -397,8 +937,12 @@ function updatePenaltyStats() {
 document.querySelector("#penalties-attempted").addEventListener("input", updatePenaltyStats);
 document.querySelector("#penalties-scored").addEventListener("input", updatePenaltyStats);
 
-matchForm.addEventListener("submit", event => {
+matchForm.addEventListener("submit", async event => {
   event.preventDefault();
+  if (!currentUser) {
+    showToast("Inicia sesión antes de guardar un partido.");
+    return;
+  }
   const data = Object.fromEntries(new FormData(matchForm).entries());
   data.substituted = matchForm.elements.substituted.checked;
   data.injured = matchForm.elements.injured.checked;
@@ -444,10 +988,14 @@ matchForm.addEventListener("submit", event => {
     showToast("Los penaltis parados no pueden superar los recibidos");
     return;
   }
-  data.id = `${Date.now()}`;
-  const matches = getMatches();
-  matches.push(data);
-  saveMatches(matches);
+  try {
+    const sharedGroupIds = [...document.querySelectorAll('#match-share-groups input:checked')].map(input => input.value);
+    await createMatch(data, sharedGroupIds);
+    await loadMatches();
+  } catch (error) {
+    showToast(`No se pudo guardar el partido: ${error.message}`);
+    return;
+  }
   matchForm.reset();
   updateGoalkeeperSection(false);
   document.querySelector("#match-date").value = new Date().toISOString().slice(0, 10);
@@ -470,9 +1018,4 @@ document.querySelector("#close-match-detail").addEventListener("click", () => {
 
 const today = new Date();
 document.querySelector("#match-date").value = today.toISOString().slice(0, 10);
-
-if (sessionStorage.getItem(SESSION_KEY) === "true") {
-  loginScreen.classList.add("hidden");
-  app.classList.remove("hidden");
-  renderDashboard();
-}
+initializeSupabaseAuth();

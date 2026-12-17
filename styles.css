@@ -19,6 +19,7 @@ body {
 }
 button, input, textarea, select { font: inherit; }
 button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .6; }
 .hidden { display: none !important; }
 
 .login-screen {
@@ -72,6 +73,10 @@ button { cursor: pointer; }
 .primary-button { background: var(--coral); color: white; }
 .login-card .primary-button { width: 100%; margin-top: 4px; }
 .secondary-button { background: #edf0f2; color: var(--ink); }
+.signup-button { width: 100%; margin-top: 10px; }
+.auth-message { min-height: 18px; margin: 0 0 8px; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.auth-message.error { color: #b42318; }
+.auth-message.success { color: var(--green); }
 
 .app { min-height: 100vh; display: grid; grid-template-columns: 224px 1fr; }
 .sidebar {
@@ -111,6 +116,8 @@ button { cursor: pointer; }
 .menu-button { display: none; border: 0; background: transparent; font-size: 20px; }
 .view { padding: 30px 38px 50px; }
 
+.dashboard-filter { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-bottom: 14px; color: var(--muted); font-size: 13px; font-weight: 700; }
+.dashboard-filter select { max-width: min(320px, 60vw); border: 1px solid var(--line); border-radius: 9px; background: white; color: var(--ink); padding: 10px 12px; }
 .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
 .metric-card {
   background: white; border-radius: 14px; min-height: 150px; padding: 22px;
@@ -197,6 +204,42 @@ button { cursor: pointer; }
 .matches-list { background: white; border-radius: 14px; padding: 8px 22px; }
 .match-row { grid-template-columns: 48px 1fr auto auto; }
 .match-details { color: var(--muted); font-size: 13px; }
+.sharing-intro { margin: 4px 0 18px; }
+.sharing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.sharing-panel { min-height: 0; margin-bottom: 16px; }
+.sharing-panel .panel-heading { margin-bottom: 14px; }
+.sharing-panel .panel-heading p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.inline-form { margin: 12px 0 18px; }
+.inline-form > label,
+.follower-invite-form > label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 700; }
+.inline-controls { display: flex; align-items: center; gap: 8px; }
+.inline-controls input { flex: 1; min-width: 0; margin: 0; border: 1px solid var(--line); border-radius: 9px; background: #fbfbfa; padding: 11px 12px; }
+.follower-invite-form > input { width: 100%; margin: 0; border: 1px solid var(--line); border-radius: 9px; background: #fbfbfa; padding: 11px 12px; }
+.inline-controls button { padding: 11px 15px; }
+.share-fieldset { min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 14px 0; }
+.share-fieldset legend { padding: 0 5px; font-size: 13px; font-weight: 800; }
+.share-fieldset > p { margin: 0 0 10px; color: var(--muted); font-size: 12px; }
+.share-checkboxes { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-checkbox { display: inline-flex !important; align-items: center; gap: 7px; background: #f5f6f7; border-radius: 8px; padding: 9px 11px; margin: 0 !important; font-size: 12px !important; }
+.share-checkbox input { width: 18px; height: 18px; margin: 0; accent-color: var(--coral); }
+.management-list { display: grid; }
+.management-row { border-top: 1px solid var(--line); padding: 14px 0; }
+.management-row-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.management-row strong,
+.management-row small { display: block; }
+.management-row small { color: var(--muted); margin-top: 4px; font-size: 12px; }
+.management-row time { color: var(--muted); font-size: 12px; }
+.compact-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.status-pill { display: inline-flex; align-items: center; background: #eef0f3; color: var(--muted); border-radius: 99px; padding: 5px 9px; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.status-pill.accepted { background: #e8f5ef; color: var(--green); }
+.status-pill.pending { background: #fff3dc; color: #966300; }
+.status-pill.revoked,
+.status-pill.rejected { background: #fcebea; color: #b42318; }
+.management-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.management-actions button { padding: 9px 12px; font-size: 12px; }
+.danger-button { border: 1px solid #f1c7c3; border-radius: 9px; background: #fff6f5; color: #b42318; padding: 9px 12px; font-weight: 800; }
+.small-danger { font-size: 11px; }
+.muted-note { color: var(--muted); font-size: 12px; margin: 4px 0; }
 .match-open-button { border: 0; padding: 6px 0 0; background: transparent; color: var(--coral); font-weight: 800; font-size: 12px; }
 .match-detail-dialog {
   width: min(760px, calc(100% - 24px));
@@ -249,7 +292,7 @@ button { cursor: pointer; }
   }
   .sidebar .brand-button,
   .sidebar .logout-button { display: none; }
-  .sidebar nav { width: 100%; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .sidebar nav { width: 100%; grid-template-columns: repeat(4, 1fr); gap: 4px; }
   .nav-item { height: 54px; flex-direction: column; justify-content: center; gap: 3px; padding: 5px; text-align: center; font-size: 11px; }
   .nav-icon { font-size: 16px; }
   .main-content { width: 100%; padding-bottom: 68px; }
@@ -259,6 +302,10 @@ button { cursor: pointer; }
   .menu-button { display: none; }
   .view { padding: 14px 12px 28px; }
   .metrics-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .sharing-grid { grid-template-columns: 1fr; gap: 0; }
+  .sharing-panel { padding: 17px 14px; }
+  .dashboard-filter { justify-content: space-between; }
+  .dashboard-filter select { max-width: 65%; }
   .metric-card { min-height: 130px; padding: 16px; }
   .metric-card strong { font-size: 34px; }
   .form-grid, .stats-grid { grid-template-columns: 1fr 1fr; }
@@ -291,6 +338,11 @@ button { cursor: pointer; }
   .search-box { width: 100%; }
   .match-row { grid-template-columns: 48px 1fr auto; }
   .match-details { display: none; }
+  .compact-row,
+  .management-row-heading { align-items: flex-start; }
+  .compact-row { flex-direction: column; }
+  .management-row-heading .status-pill { display: none; }
+  .inline-controls { align-items: stretch; }
   .match-detail-dialog { padding: 18px 14px; max-height: 86vh; }
   .match-detail-content { max-height: calc(86vh - 100px); }
   .detail-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
