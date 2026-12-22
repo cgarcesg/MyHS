@@ -1,4 +1,4 @@
-const APP_VERSION = "2026.12.22.1";
+const APP_VERSION = "2026.12.22.2";
 const loginScreen = document.querySelector("#login-screen");
 const app = document.querySelector("#app");
 const matchForm = document.querySelector("#match-form");
