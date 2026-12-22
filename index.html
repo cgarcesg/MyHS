@@ -40,6 +40,7 @@
         <button id="login-button" class="primary-button" type="submit">Entrar</button>
         <button id="signup-button" class="secondary-button signup-button" type="button">Crear cuenta</button>
       </form>
+      <small class="app-version"></small>
     </section>
   </main>
 
@@ -74,6 +75,7 @@
         <div>
           <span id="view-kicker" class="eyebrow">MI TEMPORADA</span>
           <h2 id="view-title">Resumen</h2>
+          <small class="app-version"></small>
         </div>
         <div class="profile">
           <div class="avatar">JG</div>
@@ -238,6 +240,10 @@
             </div>
 
             <div class="form-grid stats-grid">
+              <label class="performance-comment-field">
+                Cómo te has encontrado / Comentarios sobre ti
+                <textarea name="performanceComment" rows="3" placeholder="Describe cómo te has encontrado o añade comentarios sobre tu rendimiento..."></textarea>
+              </label>
               <label>
                 ¿Has jugado?
                 <select name="played">
@@ -418,6 +424,21 @@
 
       <section id="matches-view" class="view hidden">
         <div class="matches-toolbar">
+          <div class="matches-filters">
+            <label class="match-filter">
+              <span>Usuario</span>
+              <select id="matches-owner-filter">
+                <option value="all">TODOS</option>
+              </select>
+            </label>
+            <label class="match-filter">
+              <span>Ordenar por</span>
+              <select id="matches-sort-filter">
+                <option value="date">Fecha del partido</option>
+                <option value="owner">Usuario</option>
+              </select>
+            </label>
+          </div>
           <label class="search-box">
             <span>⌕</span>
             <input id="match-search" type="search" placeholder="Buscar rival o comentario">

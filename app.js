@@ -1,3 +1,4 @@
+const APP_VERSION = "2026.12.22.1";
 const loginScreen = document.querySelector("#login-screen");
 const app = document.querySelector("#app");
 const matchForm = document.querySelector("#match-form");
@@ -28,6 +29,10 @@ let currentUser = null;
 let loadedUserId = null;
 let myGroups = [];
 let isSuperAdmin = false;
+
+document.querySelectorAll(".app-version").forEach(element => {
+  element.textContent = `Versión ${APP_VERSION}`;
+});
 
 document.querySelectorAll('input[type="number"]').forEach(input => {
   input.setAttribute("inputmode", "numeric");
@@ -84,6 +89,22 @@ function shortDate(dateString) {
   if (!dateString) return "";
   return new Intl.DateTimeFormat("es-ES", { day: "2-digit", month: "short" })
     .format(new Date(`${dateString}T12:00:00`));
+}
+
+function displayGroupName(name) {
+  const upperName = String(name || "").toLocaleUpperCase("es-ES");
+  if (
+    upperName === "COMPAÑEROS DE EQUIPO" ||
+    upperName === "COMPA\u00c3\u2018EROS DE EQUIPO" ||
+    upperName === "COMPA\u00c3\u0091EROS DE EQUIPO"
+  ) {
+    return "COMPAÑEROS DE EQUIPO";
+  }
+  return name;
+}
+
+function displayGroupNames(names) {
+  return (names || []).map(displayGroupName).join(", ");
 }
 
 function showToast(message) {
@@ -385,13 +406,56 @@ function renderDashboard() {
 
 function renderMatches(query = "") {
   const normalizedQuery = query.trim().toLowerCase();
+  const allMatches = getMatches();
+  const ownerNames = new Map();
+  allMatches.forEach(match => {
+    if (match.ownerUserId && !ownerNames.has(match.ownerUserId)) {
+      ownerNames.set(match.ownerUserId, match.ownerName || "Jugador");
+    }
+  });
+  const nameCounts = new Map();
+  ownerNames.forEach((name, ownerId) => {
+    if (ownerId !== currentUser?.id && name !== "Jugador") {
+      nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
+    }
+  });
+  const ownerLabels = new Map([...ownerNames.entries()].map(([ownerId, name]) => {
+    if (ownerId === currentUser?.id) return [ownerId, "Mis partidos"];
+    const baseName = name === "Jugador" ? "Usuario" : name;
+    const label = name === "Jugador" || nameCounts.get(name) > 1
+      ? `${baseName} · ${ownerId.slice(0, 8)}`
+      : baseName;
+    return [ownerId, label];
+  }));
+  const ownerFilter = document.querySelector("#matches-owner-filter");
+  const previousOwner = ownerFilter.value || "all";
+  ownerFilter.innerHTML = [
+    '<option value="all">TODOS</option>',
+    ...[...ownerLabels.entries()]
+      .sort((a, b) => a[1].localeCompare(b[1], "es", { sensitivity: "base" }))
+      .map(([ownerId, label]) => `<option value="${escapeHtml(ownerId)}">${escapeHtml(label)}</option>`)
+  ].join("");
+  ownerFilter.value = previousOwner === "all" || ownerLabels.has(previousOwner) ? previousOwner : "all";
+  const selectedOwner = ownerFilter.value;
+  const sortBy = document.querySelector("#matches-sort-filter").value;
+
   function searchableMatch(match) {
     const teams = getTeams(match);
-    return `${teams.local} ${teams.visitor} ${match.opponent || ""} ${match.comment || ""}`.toLowerCase();
+    return `${teams.local} ${teams.visitor} ${match.opponent || ""} ${match.comment || ""} ${ownerLabels.get(match.ownerUserId) || ""}`.toLowerCase();
   }
-  const matches = [...getMatches()]
-    .filter(match => searchableMatch(match).includes(normalizedQuery))
-    .sort((a, b) => b.matchDate.localeCompare(a.matchDate));
+  const matches = [...allMatches]
+    .filter(match => (selectedOwner === "all" || match.ownerUserId === selectedOwner)
+      && searchableMatch(match).includes(normalizedQuery))
+    .sort((a, b) => {
+      const dateOrder = (b.matchDate || "").localeCompare(a.matchDate || "");
+      if (sortBy !== "owner") return dateOrder;
+      const ownerOrder = (ownerLabels.get(a.ownerUserId) || "").localeCompare(
+        ownerLabels.get(b.ownerUserId) || "",
+        "es",
+        { sensitivity: "base" }
+      );
+      return ownerOrder || dateOrder;
+    });
 
   const container = document.querySelector("#matches-list");
   container.innerHTML = matches.length ? matches.map(match => {
@@ -400,13 +464,14 @@ function renderMatches(query = "") {
     const score = getScore(match);
     const teams = getTeams(match);
     const playerTeam = match.playedFor === "visitor" ? teams.visitor : teams.local;
-    const ownerLabel = match.ownerUserId === currentUser?.id ? "Mis estadísticas" : `Estadísticas de ${match.ownerName || "seguidor"}`;
+    const ownerLabel = ownerLabels.get(match.ownerUserId) || "Usuario";
     return `
       <article class="match-row">
+        <small class="match-owner">Usuario: ${escapeHtml(ownerLabel)}</small>
         <div class="match-badge">${escapeHtml(opponent.slice(0, 2).toUpperCase())}</div>
         <div class="match-info">
           <strong>${escapeHtml(teams.local)} vs ${escapeHtml(teams.visitor)}</strong>
-          <small>${escapeHtml(ownerLabel)} · ${formatDate(match.matchDate)} · ${escapeHtml(playerTeam)} · ${escapeHtml(match.position)} · Global ${formatStars(match.feelingGlobal ?? match.feeling)} · Ataque ${formatStars(match.feelingAttack)} · Defensa ${formatStars(match.feelingDefense)}</small>
+          <small>${formatDate(match.matchDate)} · ${escapeHtml(playerTeam)} · ${escapeHtml(match.position)} · Global ${formatStars(match.feelingGlobal ?? match.feeling)} · Ataque ${formatStars(match.feelingAttack)} · Defensa ${formatStars(match.feelingDefense)}</small>
           <button class="match-open-button" type="button" data-match-id="${escapeHtml(match.id)}">Ver estadísticas</button>
         </div>
         <div class="match-details">${Number(match.goals || 0)} goles · ${Number(match.assists || 0)} asistencias · ${Number(match.minutes || 0)} min</div>
@@ -425,7 +490,7 @@ function renderGroupCheckboxes(selector, inputName, selectedIds = []) {
   container.innerHTML = myGroups.map(group => `
     <label class="share-checkbox">
       <input type="checkbox" name="${inputName}" value="${escapeHtml(group.id)}" ${selectedIds.includes(group.id) ? "checked" : ""}>
-      <span>${escapeHtml(group.name)}</span>
+      <span>${escapeHtml(displayGroupName(group.name))}</span>
     </label>
   `).join("");
 }
@@ -467,7 +532,7 @@ function renderFollowerList(followers) {
               ${myGroups.map(group => `
                 <label class="share-checkbox">
                   <input type="checkbox" value="${escapeHtml(group.id)}" ${follower.group_ids.includes(group.id) ? "checked" : ""}>
-                  <span>${escapeHtml(group.name)}</span>
+                  <span>${escapeHtml(displayGroupName(group.name))}</span>
                 </label>
               `).join("")}
             </div>
@@ -505,7 +570,7 @@ async function renderSharing() {
 
     document.querySelector("#group-list").innerHTML = myGroups.map(group => `
       <div class="management-row compact-row">
-        <strong>${escapeHtml(group.name)}</strong>
+        <strong>${escapeHtml(displayGroupName(group.name))}</strong>
         ${group.isDefault
           ? '<span class="status-pill">Predeterminado</span>'
           : `<button class="danger-button small-danger" type="button" data-action="delete-group" data-group-id="${escapeHtml(group.id)}">Eliminar</button>`}
@@ -522,7 +587,7 @@ async function renderSharing() {
           <div class="management-row compact-row">
             <div>
               <strong>${escapeHtml(record.owner_email)}</strong>
-              <small>Grupo: ${escapeHtml(record.group_name)} · Creado ${formatDate(record.created_at.slice(0, 10))}</small>
+              <small>Grupo: ${escapeHtml(displayGroupName(record.group_name))} · Creado ${formatDate(record.created_at.slice(0, 10))}</small>
             </div>
             <span class="status-pill">Grupo</span>
           </div>
@@ -530,7 +595,7 @@ async function renderSharing() {
           <div class="management-row compact-row">
             <div>
               <strong>${escapeHtml(record.owner_email)} → ${escapeHtml(record.follower_email)}</strong>
-              <small>${escapeHtml(record.group_names.join(", ")) || "Sin grupos"} · ${formatDate(record.created_at.slice(0, 10))}</small>
+              <small>${escapeHtml(displayGroupNames(record.group_names)) || "Sin grupos"} · ${formatDate(record.created_at.slice(0, 10))}</small>
             </div>
             <span class="status-pill ${escapeHtml(record.status)}">${escapeHtml(record.status)}</span>
           </div>
@@ -545,7 +610,7 @@ async function renderSharing() {
       <article class="management-row compact-row">
         <div>
           <strong>${escapeHtml(invite.owner_email)}</strong>
-          <small>Grupos: ${escapeHtml(invite.group_names.join(", "))}</small>
+          <small>Grupos: ${escapeHtml(displayGroupNames(invite.group_names))}</small>
         </div>
         <div class="management-actions">
           <button class="primary-button" type="button" data-action="accept-invite" data-request-id="${escapeHtml(invite.request_id)}">Aceptar</button>
@@ -585,6 +650,7 @@ function renderMatchDetails(match) {
   const ownerLabel = match.ownerUserId === currentUser?.id ? "Tus estadísticas" : `Estadísticas de ${match.ownerName || "seguidor"}`;
   const goals = Number(match.goals || 0);
   const shots = Number(match.shots || 0);
+  const performanceComment = String(match.performanceComment || "").trim();
   const shootingAccuracy = shots ? `${((goals / shots) * 100).toFixed(1)}%` : "—";
   const rating = (field, legacyField) => formatStars(match[field] ?? match[legacyField]);
   const statGroup = (title, stats) => `
@@ -651,6 +717,12 @@ function renderMatchDetails(match) {
       <h3>Comentario</h3>
       <p class="detail-comment">${escapeHtml(match.comment || "Sin comentario.")}</p>
     </section>
+    ${performanceComment ? `
+      <section class="detail-group">
+        <h3>Comentario sobre tu rendimiento</h3>
+        <p class="detail-comment">${escapeHtml(performanceComment)}</p>
+      </section>
+    ` : ""}
   `;
 
   document.querySelector("#match-detail-dialog").showModal();
@@ -944,6 +1016,7 @@ matchForm.addEventListener("submit", async event => {
     return;
   }
   const data = Object.fromEntries(new FormData(matchForm).entries());
+  data.performanceComment = String(data.performanceComment || "").trim();
   data.substituted = matchForm.elements.substituted.checked;
   data.injured = matchForm.elements.injured.checked;
   data.startedFirstHalf = matchForm.elements.startedFirstHalf.checked;
@@ -1006,6 +1079,8 @@ matchForm.addEventListener("submit", async event => {
 
 document.querySelector("#cancel-match").addEventListener("click", () => setView("dashboard"));
 document.querySelector("#match-search").addEventListener("input", event => renderMatches(event.target.value));
+document.querySelector("#matches-owner-filter").addEventListener("change", () => renderMatches(document.querySelector("#match-search").value));
+document.querySelector("#matches-sort-filter").addEventListener("change", () => renderMatches(document.querySelector("#match-search").value));
 document.querySelector("#matches-list").addEventListener("click", event => {
   const button = event.target.closest("[data-match-id]");
   if (!button) return;
